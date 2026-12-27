@@ -22,7 +22,7 @@ public partial class Planner
         var time = existing?.Time ?? new TimeOnly(9, 0);
         var repeat = existing?.Repeat ?? [];
         var mode = existing?.Mode ?? Reminder.Alarm;
-        var editor = new Editor { Text = existing?.Title, Placeholder = "Task name", Keyboard = Keyboard.Text,
+        var editor = new Editor { Text = existing?.Title, Placeholder = L("Task name", "Име на задачата"), Keyboard = Keyboard.Text,
             FontSize = 25, TextColor = Ink, BackgroundColor = Colors.Transparent };
         editor.HandlerChanged += (_, _) =>
         {
@@ -39,7 +39,10 @@ public partial class Planner
         field.Margin = new Thickness(0, 16, 0, 18);
         var root = new Grid();
         var form = new VerticalStackLayout { Padding = new Thickness(20, 16, 20, 30) };
-        root.Add(new ScrollView { Content = form });
+        var layout = new Grid { RowDefinitions = new RowDefinitionCollection(
+            new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star)) };
+        layout.Add(new ScrollView { Content = form }, 0, 1);
+        root.Add(layout);
         page.Content = root;
         bool saving = false;
         async void Commit()
@@ -48,24 +51,45 @@ public partial class Planner
             if (string.IsNullOrWhiteSpace(editor.Text)) { editor.Focus(); return; }
             saving = true;
             var next = new Plan(existing?.Id ?? Guid.NewGuid(), editor.Text.Trim(), date, time, repeat, mode)
-                { Completed = existing?.Completed ?? [] };
+                { Completed = existing?.Completed ?? [], Exceptions = existing?.Exceptions ?? [] };
+            if (store.Read().Any(next.Duplicates) &&
+                !await page.DisplayAlertAsync(L("Duplicate task", "Дублирана задача"),
+                    L("An identical task already exists. Save another copy?",
+                        "Вече има същата задача. Да запазя ли още едно копие?"),
+                    L("Save", "Запази"), L("Cancel", "Отказ")))
+            {
+                saving = false;
+                return;
+            }
             if (!Save(page, existing, next)) { saving = false; return; }
             if (OperatingSystem.IsAndroidVersionAtLeast(33) &&
                 await Permissions.RequestAsync<Permissions.PostNotifications>() != PermissionStatus.Granted)
-                await page.DisplayAlertAsync("Notifications disabled", "Enable notifications in Android settings for reminders.", "OK");
-            else if (!Reminders.Exact && await page.DisplayAlertAsync("Allow exact reminders?",
-                "Android may delay reminders without Alarms & reminders access.", "Settings", "Later"))
+                await page.DisplayAlertAsync(L("Notifications disabled", "Известията са изключени"), L("Enable notifications in Android settings for reminders.", "Включете известията в настройките на Android."), "OK");
+            else if (!Reminders.Exact && await page.DisplayAlertAsync(L("Allow exact reminders?", "Разрешавате ли точни аларми?"),
+                L("Android may delay reminders without Alarms & reminders access.", "Без разрешение за точни аларми напомнянията може да закъснеят."), L("Settings", "Настройки"), L("Later", "По-късно")))
                 Reminders.OpenSettings();
+            else if (mode == Reminder.Alarm && !Reminders.FullScreen &&
+                await page.DisplayAlertAsync(L("Full-screen alarms", "Аларми на цял екран"),
+                    L($"Allow {Language.AppName} to show alarms on the lock screen?", "Разрешавате ли аларми на заключения екран?"),
+                    L("Settings", "Настройки"), L("Later", "По-късно")))
+                Reminders.OpenFullScreen();
             Show(existing != null && next.Includes(day) ? day :
-                Enumerable.Range(0, 7).Select(date.AddDays).First(next.Includes));
+                Enumerable.Range(0, 7 * (next.Exceptions.Length + 1)).Select(date.AddDays).First(next.Includes));
             await Navigation.PopAsync();
         }
-        var close = IconButton("close", 24, 48, "Close",
+        var close = IconButton("close", 24, 48, L("Close", "Затвори"),
             async () => await Navigation.PopAsync());
-        form.Add(Line((close, 48), (new Grid(), -1), (Pill("Save", Ink, White, Commit, 36), 0)));
-        var heading = Head(existing == null ? "New task" : "Edit task", 44);
-        heading.Margin = new Thickness(0, 18, 0, 0);
-        form.Add(heading);
+        close.HorizontalOptions = LayoutOptions.Start;
+        var header = new VerticalStackLayout { Padding = new Thickness(20, 6, 20, 0) };
+        header.Add(close);
+        var heading = Txt((existing == null ? L("New task", "Нова задача") : L("Edit task", "Редакция")) + ".", Bg ? 30 : 40, Ink);
+        heading.MaxLines = 1;
+        heading.Loaded += (_, _) => StyleWeekday(heading, Math.Min(154, Width * 0.135));
+        var save = Control(L("Save", "Запази"), Commit, true);
+        save.HeightRequest = 46;
+        save.FontSize = 17;
+        header.Add(Line((heading, -1), (save, 0)));
+        layout.Add(header);
         form.Add(field);
         form.Add(Divider());
         var dateText = Txt("", 17);
@@ -73,19 +97,19 @@ public partial class Planner
         var repeatText = Txt("", 17);
         void Refresh()
         {
-            dateText.Text = date.ToString("ddd, MMM d", En);
+            dateText.Text = date.ToString(L("ddd, MMM d", "ddd, d MMM"), AppCulture);
             timeText.Text = time.ToString("HH:mm", En);
             repeatText.Text = repeat.Length switch
             {
-                0 => "Once", 7 => "Every day",
-                _ => string.Join(", ", repeat.Select(d => d.ToString()[..3]))
+                0 => L("Once", "Веднъж"), 7 => L("Every day", "Всеки ден"),
+                _ => string.Join(", ", repeat.Select(ShortDay))
             };
         }
         Refresh();
         void Row(string key, string title, Label value, Action choose)
         {
             value.HorizontalTextAlignment = TextAlignment.End;
-            var row = Line((Icon(key, 23), 36), (new Grid(), 10), (Txt(title, 17, Ink, true), 74),
+            var row = Line((Icon(key, 23), 36), (new Grid(), 10), (Txt(title, 17, Ink, true), Bg ? 116 : 74),
                 (value, -1), (Icon("next", 16), 28));
             row.MinimumHeightRequest = 48;
             form.Add(Tap(row, () => { editor.Unfocus(); choose(); }));
@@ -97,15 +121,15 @@ public partial class Planner
             page.Popup = TimePanel(time, repeat, (t, days) => { time = t; repeat = days; Refresh(); });
             root.Add(page.Popup);
         }
-        Row("date", "Date", dateText, () =>
+        Row("date", L("Date", "Дата"), dateText, () =>
         {
             if (page.Popup != null) root.Remove(page.Popup);
             page.Popup = DatePanel(date, picked => { date = picked; Refresh(); });
             root.Add(page.Popup);
         });
-        Row("clock", "Time", timeText, Pick);
-        Row("repeat", "Repeat", repeatText, Pick);
-        var reminder = Txt("Reminder", 23, Ink, true);
+        Row("clock", L("Time", "Час"), timeText, Pick);
+        Row("repeat", L("Repeat", "Повторение"), repeatText, Pick);
+        var reminder = Txt(L("Reminder", "Напомняне"), 23, Ink, true);
         reminder.Margin = new Thickness(0, 20, 0, 14);
         form.Add(reminder);
         var options = new VerticalStackLayout();
@@ -119,8 +143,8 @@ public partial class Planner
                 bool alarm = choice == Reminder.Alarm;
                 var text = new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children =
                 {
-                    Txt(choice.ToString(), 18, Ink, true),
-                    Txt(alarm ? "Plays alarm sound" : "One notification", 14, Grey)
+                    Txt(alarm ? L("Alarm", "Аларма") : L("Notification", "Известие"), 18, Ink, true),
+                    Txt(alarm ? L("Plays alarm sound", "Звук на аларма") : L("One notification", "Кратък звук"), 14, Grey)
                 }};
                 var dot = Box(new Grid(), 7, choice == mode ? Red : White);
                 var radio = Box(dot, 12, White, choice == mode ? Red : Grey);
@@ -136,9 +160,9 @@ public partial class Planner
         }
         Options();
         if (existing != null)
-            form.Add(Pill("Delete task", Cream, Red, async () =>
+            form.Add(Pill(L("Delete task", "Изтрий задачата"), Cream, Red, async () =>
             {
-                if (await page.DisplayAlertAsync("Delete task?", "This includes all repeats.", "Delete", "Cancel")
+                if (await page.DisplayAlertAsync(L("Delete task?", "Изтриване на задачата?"), L("This includes all repeats.", "Ще се изтрият и всички повторения."), L("Delete", "Изтрий"), L("Cancel", "Отказ"))
                     && Save(page, existing, null))
                 {
                     Show(day);
@@ -148,5 +172,8 @@ public partial class Planner
         await Navigation.PushAsync(page);
     }
 }
+
+
+
 
 

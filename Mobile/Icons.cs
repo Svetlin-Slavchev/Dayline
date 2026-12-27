@@ -36,22 +36,37 @@ public partial class Planner
             void L(float x, float y, float a, float b) => c.DrawLine(x,y,a,b);
             switch (name)
             {
+                case "settings":
+                    c.DrawCircle(12,12,8);
+                    c.DrawCircle(12,12,3);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var x = MathF.Cos(i * MathF.PI / 4);
+                        var y = MathF.Sin(i * MathF.PI / 4);
+                        L(12+8*x,12+8*y,12+10.5f*x,12+10.5f*y);
+                    }
+                    break;
                 case "sun":
-                    c.Scale(0.6f, 0.6f);
-                    c.Translate(0, 2);
-                    c.StrokeLineCap = LineCap.Butt;
-                    c.StrokeSize = 5;
+                    c.Scale(0.4f, 0.4f);
+                    c.Translate(-24, -24);
+                    c.StrokeSize = 4.6f;
                     c.StrokeColor = Accent;
                     c.FillColor = Accent;
-                    c.FillCircle(20, 23, 18.5f);
+                    c.FillCircle(54, 63, 15);
                     c.FillColor = Cream;
-                    c.FillRectangle(0, 25.5f, 40, 16);
-                    L(2,32,39,32); L(20,5,20,0); L(5,9,1,5); L(35,9,39,5);
+                    c.FillRectangle(39, 63, 30, 16);
+                    L(27,60,34,60); L(30,47,36,50); L(40,37,43.5f,43);
+                    L(54,31,54,39);
+                    L(68,37,64.5f,43); L(78,47,72,50); L(81,60,74,60);
+                    c.StrokeColor = Color.FromArgb("#252525");
+                    L(27,68.5f,81,68.5f); L(27,76.5f,81,76.5f);
                     break;
-                case "more":
-                    c.FillColor = Ink;
-                    foreach (var x in new[] { 4, 12, 20 }) c.FillCircle(x, 12, 2.4f);
+                case "plus":
+                    c.StrokeColor = White;
+                    L(12,2,12,22); L(2,12,22,12);
                     break;
+                case "dayBack": L(15,4,8,12); L(8,12,15,20); break;
+                case "dayForward": L(9,4,16,12); L(16,12,9,20); break;
                 case "close": L(4,4,20,20); L(4,20,20,4); break;
                 case "prev": L(3,12,21,12); L(8,8,3,12); L(3,12,8,16); break;
                 case "next": L(3,12,21,12); L(16,8,21,12); L(21,12,16,16); break;
@@ -75,6 +90,8 @@ public partial class Planner
         }
     }
 }
+
+
 
 
 

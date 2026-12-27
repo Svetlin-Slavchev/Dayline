@@ -13,23 +13,34 @@ public partial class Planner : ContentPage
 {
     readonly PlanStore store = Reminders.Store;
     readonly VerticalStackLayout body = new();
+    readonly Label dateLabel = Center("", 19, Ink, true);
+    readonly Label heading = Txt("", 54);
+    readonly Label schedule = Txt(L("Schedule", "Задачи"), 19);
+    readonly Label progress = Txt("", 14, Grey);
+    readonly ContentView tasks = new();
+    readonly List<(Border Cell, Label Name, Label Number)> weekdays = new();
+    DateOnly Monday => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
     List<Plan> plans;
     static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     DateOnly day = Today;
 
-    public Planner()
+    public Planner(DateOnly? selected = null)
     {
         NavigationPage.SetHasNavigationBar(this, false);
+        day = selected ?? Today;
         BackgroundColor = Cream;
         plans = store.Read();
         Reminders.Restore();
+        BuildLayout();
+        ResizeHeading(400);
         SizeChanged += (_, _) =>
         {
             if (Width <= 0) return;
             var inset = (Width - Math.Min(Width * 0.9, 1050)) / 2;
             if (Math.Abs(body.Padding.Left - inset) < 0.1) return;
-            body.Padding = new Thickness(inset, 32, inset, 32);
-            Show(day);
+            body.Padding = new Thickness(inset, 32, inset, 110);
+            ResizeHeading(Width);
+            RefreshTasks();
         };
         var scroll = new ScrollView { Content = body };
         foreach (var direction in new[] { SwipeDirection.Left, SwipeDirection.Right })
@@ -38,62 +49,118 @@ public partial class Planner : ContentPage
             swipe.Swiped += (_, _) => Show(day.AddDays(direction == SwipeDirection.Left ? 7 : -7));
             scroll.GestureRecognizers.Add(swipe);
         }
-        Content = scroll;
+        var add = IconButton("plus", 28, 64, L("Add task", "Добави задача"), () => Edit(null), Red);
+        add.HorizontalOptions = LayoutOptions.End;
+        add.VerticalOptions = LayoutOptions.End;
+        add.Margin = new Thickness(20, 12);
+        add.ZIndex = 5;
+        add.Shadow = new Shadow { Brush = Ink, Offset = new Point(0, 4), Radius = 9, Opacity = 0.12f };
+        Content = new Grid { Children = { scroll, add } };
         Show(day);
     }
 
-    void Show(DateOnly selected)
+    protected override void OnAppearing()
     {
-        day = selected;
-        body.Clear();
-        var today = Control("Today", () => Show(Today));
+        base.OnAppearing();
+        Reminders.Changed += ReloadPlans;
+        ReloadPlans();
+    }
+
+    protected override void OnDisappearing()
+    {
+        Reminders.Changed -= ReloadPlans;
+        base.OnDisappearing();
+    }
+
+    void ReloadPlans()
+    {
+        plans = store.Read();
+        RefreshTasks();
+    }
+
+    void BuildLayout()
+    {
+        var today = Control(L("Today", "Днес"), () => Show(Today));
         today.BorderColor = Color.FromArgb("#CCCAC3");
         today.BorderWidth = 1;
         today.WidthRequest = 82;
-        var wordmark = Txt("Dayline", 23, Ink, true);
+        var wordmark = Txt(Language.AppName, 23, Ink, true);
         wordmark.CharacterSpacing = -1;
-        body.Add(Line((Icon("sun", 37), 37), (new Grid(), 12), (wordmark, -1), (today, 0)));
-        var date = Line((Txt(day.ToString("MMMM d, yyyy", En), 19), -1),
-            (IconButton("prev", 22, 48, "Previous week", () => Show(day.AddDays(-7))), 48),
-            (IconButton("next", 22, 48, "Next week", () => Show(day.AddDays(7))), 48));
-        date.Margin = new Thickness(0, Width > 600 ? 57 : 34, -8, 4);
+        body.Add(Line((Icon("sun", 37), 37), (new Grid(), 12), (wordmark, -1), (IconButton("settings", 24, 48, L("Settings", "Настройки"), SettingsMenu), 48), (today, 0)));
+        var date = Line(
+            (IconButton("dayBack", 20, 48, L("Previous day", "Предишен ден"), () => Show(day.AddDays(-1))), 48),
+            (dateLabel, -1),
+            (IconButton("dayForward", 20, 48, L("Next day", "Следващ ден"), () => Show(day.AddDays(1))), 48));
+        date.Margin = new Thickness(-10, 10, -10, 0);
         body.Add(date);
-        var size = Math.Min(154, (Width > 0 ? Width : 400) * 0.135);
-        var head = Head(day.ToString("dddd", En), size);
-        head.Margin = new Thickness(-0.05 * size, 0, 0, 40);
-        body.Add(head);
+        heading.MaxLines = 1;
+        heading.Loaded += (_, _) => StyleWeekday(heading);
+        body.Add(heading);
         body.Add(Divider(true));
-        var monday = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
         var days = Enumerable.Range(0, 7).Select(i =>
         {
-            var d = monday.AddDays(i);
-            var active = d == day;
-            var color = active ? White : Ink;
-            var name = Center(d.ToString("ddd", En).ToUpperInvariant(), 12, color);
+            var name = Center(ShortDay((DayOfWeek)((i + 1) % 7)).ToUpperInvariant(), 12);
             name.CharacterSpacing = 1;
+            var number = Center("", 22);
             var labels = new VerticalStackLayout { InputTransparent = true, Spacing = 7,
-                VerticalOptions = LayoutOptions.Center, Children = { name, Center(d.Day.ToString(), 22, color) } };
-            var cell = Box(labels, 9, active ? ActiveDay : Colors.Transparent);
+                VerticalOptions = LayoutOptions.Center, Children = { name, number } };
+            var cell = Box(labels, 9);
             cell.HeightRequest = 81;
-            
-            return ((View)Tap(cell, () => Show(d), d.ToString("D", En)), -1d);
+            weekdays.Add((cell, name, number));
+            return ((View)Tap(cell, () => Show(Monday.AddDays(i))), -1d);
         }).ToArray();
         var week = Line(days);
         week.ColumnSpacing = 4;
         week.Margin = new Thickness(0, 10);
         body.Add(week);
         body.Add(Divider(true));
-        var list = plans.Where(p => p.Includes(day)).OrderBy(p => p.Time).ToList();
-        var count = list.Count(p => p.Completed.Contains(day));
-        var add = Control("+  Add task", () => Edit(null), true);
-        var schedule = Txt("Schedule", Width > 600 ? 22 : 19);
         schedule.CharacterSpacing = -0.7;
-        var section = Line((schedule, -1), (Txt($"{count} of {list.Count} done", 14, Grey), 0),
-            (new Grid(), 12), (add, 0));
+        var section = Line((schedule, -1), (progress, 0));
         section.Margin = new Thickness(0, 40, 0, 12);
         body.Add(section);
-        if (list.Count == 0) body.Add(new VerticalStackLayout { Padding = new Thickness(0, 32),
-            Children = { Center("No tasks planned", 17, Grey) } });
+        body.Add(tasks);
+    }
+
+    void ResizeHeading(double width)
+    {
+        var size = Math.Min(154, width * 0.135);
+        heading.FontSize = size;
+        heading.HeightRequest = Math.Ceiling(size * 1.4);
+        heading.Margin = new Thickness(-0.05 * size, 0, 0, 40);
+        schedule.FontSize = width > 600 ? 22 : 19;
+        if (heading.IsLoaded) StyleWeekday(heading);
+    }
+
+    void Show(DateOnly selected)
+    {
+        if (selected != day || string.IsNullOrEmpty(dateLabel.Text))
+        {
+            day = selected;
+            dateLabel.Text = day.ToString(L("MMMM d, yyyy", "d MMMM yyyy"), AppCulture);
+            heading.Text = DayName(day.DayOfWeek) + ".";
+            if (heading.IsLoaded) StyleWeekday(heading);
+            var start = Monday;
+            for (int i = 0; i < weekdays.Count; i++)
+            {
+                var d = start.AddDays(i);
+                var (cell, name, number) = weekdays[i];
+                number.Text = d.Day.ToString();
+                name.TextColor = number.TextColor = d == day ? White : Ink;
+                cell.BackgroundColor = d == day ? ActiveDay : Colors.Transparent;
+                SemanticProperties.SetDescription(cell, d.ToString("D", AppCulture));
+            }
+        }
+        RefreshTasks();
+    }
+
+    void RefreshTasks()
+    {
+        var list = plans.Where(p => p.Includes(day)).OrderBy(p => p.Time).ToList();
+        var count = list.Count(p => p.Completed.Contains(day));
+        progress.Text = L($"{count} of {list.Count} done", $"Завършени {count} от {list.Count}");
+        var rows = new VerticalStackLayout();
+        if (list.Count == 0) rows.Add(new VerticalStackLayout { Padding = new Thickness(0, 32),
+            Children = { Center(L("No tasks planned", "Няма планирани задачи"), 17, Grey) } });
         foreach (var plan in list)
         {
             var done = plan.Completed.Contains(day);
@@ -110,32 +177,26 @@ public partial class Planner : ContentPage
             {
                 var changed = plan.Toggle(day);
                 if (Save(this, plan, changed)) Show(day);
-            }, done ? "Mark incomplete" : "Mark complete");
-            var row = Line((Tap(Txt(plan.Time.ToString("HH:mm"), Width > 600 ? 18 : 15, Ink), () => Edit(plan)), Width > 600 ? 61 : 42),
-                (check, Width > 600 ? 73 : 49), (Tap(title, () => Edit(plan)), -1),
-                (IconButton("more", 20, 48, "Task options", async () =>
-                {
-                    var choice = await DisplayActionSheetAsync(plan.Title, "Cancel", "Delete", "Edit");
-                    if (choice == "Edit") Edit(plan);
-                    if (choice == "Delete" && await DisplayAlertAsync("Delete task?", "This includes all repeats.", "Delete", "Cancel")
-                        && Save(this, plan, null)) Show(day);
-                }), 48));
+            }, done ? L("Mark incomplete", "Отмени завършването") : L("Mark complete", "Завърши"));
+            var clock = Txt(plan.Time.ToString("HH:mm"), Width > 600 ? 18 : 15, Ink);
+            title.Padding = new Thickness(0, 12);
+            var row = Line((Tap(clock, () => Edit(plan)), Width > 600 ? 61 : 42),
+                (check, Width > 600 ? 73 : 49), (Tap(title, () => Edit(plan)), -1));
             row.MinimumHeightRequest = 72;
-            row.Margin = new Thickness(0, 0, -14, 0);
-            row.Padding = new Thickness(0, 12);
-            body.Add(row);
-            body.Add(Divider());
+            rows.Add(row);
+            rows.Add(Divider());
         }
+        tasks.Content = rows;
     }
 
     bool Save(ContentPage page, Plan? previous, Plan? next)
     {
-        var updated = plans.Where(p => p.Id != previous?.Id).ToList();
+        var updated = store.Read().Where(p => p.Id != previous?.Id).ToList();
         if (next != null) updated.Add(next);
         try { store.Save(updated); }
         catch (IOException)
         {
-            _ = page.DisplayAlertAsync("Could not save", "Check available storage.", "OK");
+            _ = page.DisplayAlertAsync(L("Could not save", "Неуспешен запис"), L("Check available storage.", "Проверете свободното място."), "OK");
             return false;
         }
         plans = updated;
@@ -144,6 +205,10 @@ public partial class Planner : ContentPage
         return true;
     }
 }
+
+
+
+
 
 
 

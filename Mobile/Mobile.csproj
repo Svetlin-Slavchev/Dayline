@@ -7,12 +7,28 @@
   <SingleProject>true</SingleProject>
   <ImplicitUsings>enable</ImplicitUsings>
   <Nullable>enable</Nullable>
-  <ApplicationTitle>Dayline</ApplicationTitle>
+  <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+  <ApplicationVersion>1</ApplicationVersion>
+  <ApplicationTitle>My Day</ApplicationTitle>
   <ApplicationId>com.tiriron.dayline</ApplicationId>
   <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
  </PropertyGroup>
+ <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <AndroidPackageFormats>aab</AndroidPackageFormats>
+  <PublishReadyToRun>false</PublishReadyToRun>
+  <SatelliteResourceLanguages>en;bg</SatelliteResourceLanguages>
+  <PublishTrimmed>true</PublishTrimmed>
+  <TrimMode>partial</TrimMode>
+ </PropertyGroup>
  <ItemGroup>
+  <MauiAsset Include="../Play/privacy.html" LogicalName="privacy.html" />
+  <MauiIcon Include="Resources/Brand/notebook.svg" ForegroundFile="Resources/Brand/sun.svg" Color="#FFFFFF" />
+  <MauiSplashScreen Include="Resources/Brand/sun.svg" Color="#FFFFFF" BaseSize="160,160" />
   <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
   <ProjectReference Include="../Core/Core.csproj" />
  </ItemGroup>
 </Project>
+
+
+
+

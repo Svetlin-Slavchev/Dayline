@@ -2,3 +2,12 @@
 **/bin/
 **/obj/
 *.user
+
+# Local Play upload credentials and generated bundles
+.signing/
+*.p12
+*.jks
+*.keystore
+*.aab
+
+/Play/Gallery.apk

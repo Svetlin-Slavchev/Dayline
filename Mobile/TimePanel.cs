@@ -9,7 +9,7 @@ public partial class Planner
         var shade = new BoxView { Color = Color.FromArgb("#50000000"), Margin = -20 };
         overlay.Add(Tap(shade, () => overlay.IsVisible = false));
         var panel = new VerticalStackLayout { Padding = 18, Spacing = 14 };
-        panel.Add(Txt("Select time", 25, Ink, true));
+        panel.Add(Txt(L("Select time", "Избери час"), 25, Ink, true));
         var fields = new List<Border>();
         void Highlight(int index)
         {
@@ -52,17 +52,17 @@ public partial class Planner
             fields.Add(field);
             return input;
         }
-        var hour = Number(time.Hour, 0, "Hour", 24);
-        var minute = Number(time.Minute, 1, "Minute", 60);
+        var hour = Number(time.Hour, 0, L("Hour", "Час"), 24);
+        var minute = Number(time.Minute, 1, L("Minute", "Минути"), 60);
         hour.ReturnType = ReturnType.Next;
         hour.Completed += (_, _) => minute.Focus();
         Highlight(0);
         panel.Add(Line((fields[0], -1), (Center(":", 50, Ink, true), 36), (fields[1], -1)));
-        panel.Add(Line((Center("Hour", 15), -1), (new Grid(), 36), (Center("Minute", 15), -1)));
+        panel.Add(Line((Center(L("Hour", "Час"), 15), -1), (new Grid(), 36), (Center(L("Minute", "Минути"), 15), -1)));
         var days = Enumerable.Range(1, 7).Select(i => (DayOfWeek)(i % 7)).ToArray();
         panel.Add(Line(days.Select(d =>
         {
-            var label = Center(d.ToString()[..1], 16, Ink, true);
+            var label = Center(Bg ? ShortDay(d) : ShortDay(d)[..1], 16, Ink, true);
             var circle = Box(label, 17);
             circle.WidthRequest = circle.HeightRequest = 34;
             circle.HorizontalOptions = LayoutOptions.Center;
@@ -76,10 +76,10 @@ public partial class Planner
             {
                 if (!selected.Add(d)) selected.Remove(d);
                 Paint();
-            }, d.ToString()), -1d);
+            }, DayName(d)), -1d);
         }).ToArray()));
         panel.Add(Divider());
-        var error = Txt("Enter a time from 00:00 to 23:59", 14, Red);
+        var error = Txt(L("Enter a time from 00:00 to 23:59", "Въведете час от 00:00 до 23:59"), 14, Red);
         error.IsVisible = false;
         panel.Add(error);
         void Done()
@@ -94,8 +94,8 @@ public partial class Planner
             overlay.IsVisible = false;
         }
         panel.Add(Line((Icon("clock", 23), 28), (new Grid(), -1),
-            (Pill("Cancel", Cream, Ink, () => overlay.IsVisible = false, 36), 0),
-            (Pill("Done", Red, White, Done, 36), 0)));
+            (Pill(L("Cancel", "Отказ"), Cream, Ink, () => overlay.IsVisible = false, 36), 0),
+            (Pill(L("Done", "Готово"), Red, White, Done, 36), 0)));
         var card = Box(new ScrollView { Content = panel }, 16, Cream);
         card.VerticalOptions = LayoutOptions.Center;
         card.MaximumWidthRequest = 420;
@@ -103,4 +103,5 @@ public partial class Planner
         return overlay;
     }
 }
+
 
